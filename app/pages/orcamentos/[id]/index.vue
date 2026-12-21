@@ -26,6 +26,7 @@ import { useUnitConverter } from '@/composables/useUnitConverter'
 import { useClients } from '@/composables/useClients'
 import { useQuotes } from '@/composables/useQuotes'
 import { useSellers } from '@/composables/useSellers'
+import { useServiceOrders } from '@/composables/useServiceOrders'
 import { useProductCatalog } from '@/composables/useProductCatalog'
 import { useProductTemplates } from '@/composables/useProductTemplates'
 import { useToast } from '@/composables/useToast'
@@ -53,6 +54,7 @@ const store = useQuoteDraftStore()
 const { format } = useUnitConverter()
 const catalogs = useQuoteCatalogs()
 const quotesApi = useQuotes()
+const serviceOrdersApi = useServiceOrders()
 const toast = useToast()
 const productCatalog = useProductCatalog()
 const productTemplates = useProductTemplates()
@@ -320,6 +322,40 @@ const save = async () => {
     if (routeQuoteId.value !== saved.id) router.replace(quotePath(saved.id))
   } catch (err) {
     toast.error(extractApiError(err, 'Não foi possível salvar o orçamento.'))
+  }
+}
+
+/**
+ * ORDEM DE SERVIÇO do orçamento aprovado (atividade 052): uma OS com todos os produtos aprovados.
+ * Gerar de novo não duplica — o servidor devolve a que já existe; aqui a tela já mostra o código.
+ */
+const quoteServiceOrder = ref<{ id: number; code: string } | null>(null)
+const generatingOs = ref(false)
+
+const loadQuoteServiceOrder = async () => {
+  quoteServiceOrder.value = null
+  const quoteId = store.quoteId
+  if (!quoteId || store.quoteStatus !== 'APPROVED') return
+  try {
+    const page = await serviceOrdersApi.listPage({ quoteId, size: 1 })
+    const row = page.items[0]
+    if (store.quoteId === quoteId && row) quoteServiceOrder.value = { id: row.id, code: row.code }
+  } catch {
+    // Sem a consulta o botão fica "Gerar OS": gerar de novo só reabre a existente.
+  }
+}
+watch(() => [store.quoteId, store.quoteStatus] as const, loadQuoteServiceOrder, { immediate: true })
+
+const generateServiceOrder = async () => {
+  if (!store.quoteId) return
+  generatingOs.value = true
+  try {
+    const order = await serviceOrdersApi.createFromQuote(store.quoteId)
+    await navigateTo(`/ordens-servico/${order.id}`)
+  } catch (err) {
+    toast.error(extractApiError(err, 'Não foi possível gerar a OS.'))
+  } finally {
+    generatingOs.value = false
   }
 }
 
@@ -783,6 +819,24 @@ const inputClass =
             </button>
             <button type="button" :disabled="changingStatus" @click="setStatus('REJECTED')" class="rounded-lg border border-rose-300 px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-slate-700">
               Rejeitar
+            </button>
+          </template>
+          <template v-else-if="store.quoteStatus === 'APPROVED'">
+            <NuxtLink
+              v-if="quoteServiceOrder"
+              :to="`/ordens-servico/${quoteServiceOrder.id}`"
+              class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            >
+              Abrir OS {{ quoteServiceOrder.code }}
+            </NuxtLink>
+            <button
+              v-else
+              type="button"
+              :disabled="generatingOs"
+              class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              @click="generateServiceOrder"
+            >
+              {{ generatingOs ? 'Gerando OS...' : 'Gerar O.S.' }}
             </button>
           </template>
           <!-- O aprovado é imutável (atividade 047): só o rejeitado volta para pendente. -->

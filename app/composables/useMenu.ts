@@ -79,6 +79,16 @@ export default function useMenu() {
       ],
     },
     {
+      // Atividade 052: a OS rascunho — direta (formulário manual) ou gerada do orçamento aprovado.
+      name: 'Ordem de Serviço',
+      icon: 'cadastros',
+      expanded: false,
+      children: [
+        { name: 'Ordens de serviço', href: '/ordens-servico' },
+        { name: 'Nova OS', href: '/ordens-servico/nova' },
+      ],
+    },
+    {
       name: 'Produção',
       icon: 'cadastros',
       expanded: false,
