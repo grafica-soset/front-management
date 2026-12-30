@@ -188,6 +188,19 @@ function withoutLegacyClosedFormat(step: QuoteStep): QuoteStep {
 }
 
 /**
+ * A chapa única da etapa (rascunho antigo) passa a ser a da impressora do produto, que era de quem a
+ * tela perguntava. Sem impressora do produto ela não era de ninguém, e o motor já a ignorava.
+ */
+function withPlateByMachine(step: QuoteStep): QuoteStep {
+  if (!step.printing || !('plateSupplyId' in step.printing)) return step
+  const { plateSupplyId, ...printing } = step.printing
+  if (plateSupplyId != null && printing.machineId != null && !printing.plateIdByMachine) {
+    printing.plateIdByMachine = { [printing.machineId]: plateSupplyId }
+  }
+  return { ...step, printing }
+}
+
+/**
  * Completa um rascunho vindo de fora — o `editorState` de um orçamento salvo — com os campos que
  * ele não tinha quando foi gravado. Sem isso, um orçamento salvo antes de um campo existir abriria
  * o assistente com `undefined` onde a tela espera número.
@@ -201,7 +214,7 @@ export function withProductDefaults(product: Partial<QuoteProduct>): QuoteProduc
     ...base,
     ...product,
     ...closed,
-    steps: (product.steps ?? base.steps).map(withoutLegacyClosedFormat),
+    steps: (product.steps ?? base.steps).map(withoutLegacyClosedFormat).map(withPlateByMachine),
     coverSides: product.coverSides ?? coverSidesFromCount(legacyCoverCount),
     coverPrinted: product.coverPrinted ?? inferCoverPrinted(product),
     coverRepeatsArtwork: product.coverRepeatsArtwork ?? false,
@@ -313,6 +326,8 @@ export const useQuoteDraftStore = defineStore('quoteDraft', {
     /** Contato do cliente responsável pela aprovação. Nulo = a proposta usa o principal. */
     contactId: null as number | null,
     sellerId: null as number | null,
+    /** O vendedor veio do cadastro do cliente (e não de uma escolha): trocar o cliente o troca. */
+    sellerFromClient: false,
     /** O nome do vendedor gravado: o inativo não vem na lista de vendedores. */
     sellerName: null as string | null,
     /** Comissão de agência: percentual SOBRE o total dos produtos. */
@@ -538,6 +553,7 @@ export const useQuoteDraftStore = defineStore('quoteDraft', {
       this.clientId = null
       this.contactId = null
       this.sellerId = null
+      this.sellerFromClient = false
       this.sellerName = null
       this.agencyCommissionPercent = 0
       this.notes = ''
@@ -639,6 +655,16 @@ export const useQuoteDraftStore = defineStore('quoteDraft', {
         if (sp.costing) this.costs[product.uid] = sp.costing
       })
       this.savedSnapshot = JSON.stringify(this.toSaveRequest())
+    },
+
+    /**
+     * O vendedor responsável pelo cliente já entra no orçamento. O que o usuário escolheu à mão fica:
+     * só é trocado o campo vazio ou o que tinha vindo do cliente anterior.
+     */
+    applyClientSeller(sellerId: number | null) {
+      if (this.sellerId != null && !this.sellerFromClient) return
+      this.sellerId = sellerId
+      this.sellerFromClient = sellerId != null
     },
 
     /**
@@ -939,12 +965,12 @@ export const useQuoteDraftStore = defineStore('quoteDraft', {
           ...base,
           printing: {
             machineId: step.printing.perSheet ? null : step.printing.machineId,
-            plateSupplyId: step.printing.plateSupplyId ?? null,
             sheets: product.sheets
               .map((sheet) => {
                 const setup = setupFor(step, sheet)
                 // A capa sem impressão não viaja, qualquer que seja a cor que sobrou nela.
                 if (!coverIsPrinted(product, sheet) || !isSheetPrinted(sheet, setup)) return null
+                const machineId = machineForSheet(step, sheet)
                 return {
                   sheetNumber: sheet.index,
                   kind: sheet.kind,
@@ -954,7 +980,9 @@ export const useQuoteDraftStore = defineStore('quoteDraft', {
                   backInkSupplyIds: setup.backInkIds,
                   frontCoveragePercent: setup.frontCoverage,
                   backCoveragePercent: setup.backCoverage,
-                  printingMachineId: machineForSheet(step, sheet),
+                  printingMachineId: machineId,
+                  // A chapa é da impressora desta folha — nunca a escolhida em outra máquina.
+                  plateSupplyId: machineId == null ? null : (step.printing!.plateIdByMachine?.[machineId] ?? null),
                   // A pinça ignorada viaja resolvida por folha, no escopo da impressora (atividade 051).
                   ignoreGrip: ignoreGripForSheet(step, sheet),
                   duplexMode: duplexModeFor(setup),
@@ -1090,6 +1118,13 @@ export const useQuoteDraftStore = defineStore('quoteDraft', {
       // O papel acompanha o formato (atividade 044): "s756696 no F9" é um par — o F9 de outra folha
       // inteira é outro formato. "Voltar à escolha do sistema" limpa os dois.
       sheet.paperId = formatNumber == null ? null : paperId
+    },
+
+    /** A chapa escolhida para UMA impressora desta etapa. */
+    setPlate(stepUid: string, machineId: number, plateId: number | null) {
+      const printing = this.draft?.steps.find((s) => s.uid === stepUid)?.printing
+      if (!printing) return
+      printing.plateIdByMachine = { ...(printing.plateIdByMachine ?? {}), [machineId]: plateId }
     },
 
     setMachine(stepUid: string, scope: 'PRODUCT' | 'COVERS' | string, machineId: number | null) {

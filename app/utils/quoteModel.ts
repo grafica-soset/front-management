@@ -286,6 +286,43 @@ export function platesForMachine(
   return plates.filter((plate) => daMaquina.includes(plate.id))
 }
 
+/** Uma impressora offset em uso na etapa, com as chapas dela e a escolhida. */
+export interface MachinePlates {
+  machine: MachineKeyValue
+  options: SupplyKeyValue[]
+  chosen: SupplyKeyValue | null
+  /** Tem mais de uma chapa e nenhuma (válida) escolhida: segura o cálculo. */
+  missing: boolean
+}
+
+/**
+ * AS CHAPAS DAS IMPRESSORAS QUE A ETAPA REALMENTE USA — a do produto, a de cada via e a da capa.
+ *
+ * Sai de [machineForSheet], folha a folha: olhar só a impressora do produto fazia a tela seguir
+ * perguntando a chapa da Sakurai II depois de a via ter ido para a 466.
+ */
+export function platesInUse(
+  product: QuoteProduct,
+  step: QuoteStep,
+  findMachine: (id: number | null) => MachineKeyValue | undefined,
+  plates: SupplyKeyValue[],
+): MachinePlates[] {
+  const ids = new Set<number>()
+  for (const sheet of product.sheets) {
+    if (!coverIsPrinted(product, sheet) || !isSheetPrinted(sheet, setupFor(step, sheet))) continue
+    const id = machineForSheet(step, sheet)
+    if (id != null) ids.add(id)
+  }
+  return [...ids].flatMap((id) => {
+    const machine = findMachine(id)
+    if (!machine || machine.machineType !== 'OFFSET') return []
+    const options = platesForMachine(machine, plates)
+    const chosenId = step.printing?.plateIdByMachine?.[id]
+    const chosen = options.length === 1 ? options[0]! : (options.find((plate) => plate.id === chosenId) ?? null)
+    return [{ machine, options, chosen, missing: options.length > 1 && chosen === null }]
+  })
+}
+
 /** Formatação monetária em reais — usada em toda a tela de orçamento. */
 export function brl(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })

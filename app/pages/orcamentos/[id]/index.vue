@@ -68,10 +68,16 @@ const selectedClient = ref<ClientSearchItem | null>(null)
 // Contato que aprova: os do cliente escolhido. Ao trocar de cliente, já vem o principal.
 const clientContacts = ref<ClientContact[]>([])
 
-const pickPrimaryContact = async (clientId: number) => {
+/** O vendedor do cliente entra no orçamento — se ainda estiver ativo. */
+const applySellerOf = (sellerId: number | null) =>
+  store.applyClientSeller(sellers.value.some((s) => s.id === sellerId) ? sellerId : null)
+
+/** O principal do cliente: o contato que aprova e o vendedor responsável. */
+const pickClientDefaults = async (clientId: number) => {
   try {
-    const { contacts } = await clientsApi.getById(clientId)
+    const { contacts, sellerId } = await clientsApi.getById(clientId)
     if (store.clientId !== clientId) return
+    applySellerOf(sellerId ?? null)
     clientContacts.value = contacts
     store.contactId = contacts.find((c) => c.primary)?.id ?? null
   } catch {
@@ -85,7 +91,8 @@ const selectClient = (client: ClientSearchItem | null) => {
   store.clientId = client?.id ?? null
   store.contactId = null
   clientContacts.value = []
-  if (client) pickPrimaryContact(client.id)
+  if (client) pickClientDefaults(client.id)
+  else store.applyClientSeller(null)
 }
 
 // Contato que ainda não existe: cadastro rápido, e ele já fica escolhido.
@@ -443,9 +450,10 @@ const inputClass =
       class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
     >
       <template v-if="store.quoteStatus === 'APPROVED'">
-        <strong>Orçamento aprovado — imutável.</strong> É o que o cliente aceitou: não se edita nem muda de
-        status. Para renegociar, faça outro orçamento. Em cada produto, "Detalhar" mostra a configuração e o
-        cálculo, só leitura.
+        <strong>Orçamento aprovado — só leitura.</strong> É o que o cliente aceitou. Para renegociar,
+        <template v-if="quoteServiceOrder">exclua antes a OS {{ quoteServiceOrder.code }} e volte-o para pendente.</template>
+        <template v-else>volte-o para pendente.</template>
+        Em cada produto, "Detalhar" mostra a configuração e o cálculo.
       </template>
       <template v-else>
         Orçamento {{ QUOTE_STATUS_LABELS[store.quoteStatus!].toLowerCase() }} — não pode ser alterado. Volte-o para
@@ -510,7 +518,7 @@ const inputClass =
         </div>
         <div>
           <label for="quote-seller" class="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">Vendedor</label>
-          <select id="quote-seller" v-model="store.sellerId" :disabled="store.readOnly" :class="inputClass">
+          <select id="quote-seller" v-model="store.sellerId" @change="store.sellerFromClient = false" :disabled="store.readOnly" :class="inputClass">
             <option :value="null">Não informado</option>
             <option v-for="seller in sellerOptions" :key="seller.id" :value="seller.id">{{ seller.name }}</option>
           </select>
@@ -839,8 +847,8 @@ const inputClass =
               {{ generatingOs ? 'Gerando OS...' : 'Gerar O.S.' }}
             </button>
           </template>
-          <!-- O aprovado é imutável (atividade 047): só o rejeitado volta para pendente. -->
-          <button v-else-if="store.quoteStatus === 'REJECTED'" type="button" :disabled="changingStatus" @click="setStatus('PENDING_APPROVAL')" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
+          <!-- Aprovado e rejeitado voltam para pendente; com a OS gerada, só depois de excluí-la. -->
+          <button v-if="store.quoteStatus !== 'PENDING_APPROVAL'" type="button" :disabled="changingStatus || !!quoteServiceOrder" :title="quoteServiceOrder ? `Exclua a OS ${quoteServiceOrder.code} antes` : undefined" @click="setStatus('PENDING_APPROVAL')" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
             Voltar para pendente
           </button>
         </template>
@@ -896,7 +904,7 @@ const inputClass =
       @close="pickerOpen = false"
     />
 
-    <QuickClientModal :is-open="quickClientOpen" @close="quickClientOpen = false" @created="onClientCreated" />
+    <QuickClientModal :is-open="quickClientOpen" :sellers="sellers" @close="quickClientOpen = false" @created="onClientCreated" />
     <QuickContactModal :is-open="quickContactOpen" :client-id="store.clientId" @close="quickContactOpen = false" @created="onContactCreated" />
   </div>
 </template>

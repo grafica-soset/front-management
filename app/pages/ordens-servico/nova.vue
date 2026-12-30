@@ -80,6 +80,7 @@ const save = async (draft: ServiceOrderDraft) => {
         :contacts="data.contacts.value"
         :addresses="data.addresses.value"
         :sellers="data.sellers.value"
+        :client-seller-id="data.clientSellerId.value"
         :activities="data.activities.value"
         :machines="data.machines.value"
         :papers="data.papers.value"

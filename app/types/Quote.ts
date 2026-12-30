@@ -58,6 +58,8 @@ export interface QuotePrintingSheetRequest {
   frontCoveragePercent?: number | null
   backCoveragePercent?: number | null
   printingMachineId?: number | null
+  /** Chapa da impressora desta folha. Nulo = a mais barata dela. */
+  plateSupplyId?: number | null
   /** Ignorar a pinça da impressora desta folha (atividade 051). Nulo = segue o do produto. */
   ignoreGrip?: boolean | null
   /** Tira/retira ou frente/verso (atividade 041). Nulo = tira/retira, quando os lados permitem. */

@@ -40,6 +40,8 @@ const props = defineProps<{
   contacts: ClientContact[]
   addresses: ClientAddress[]
   sellers: SellerListItem[]
+  /** Vendedor responsável pelo cliente escolhido: entra se o campo está vazio. */
+  clientSellerId?: number | null
   /** Nome do vendedor gravado, caso ele já não esteja entre os ativos. */
   savedSellerName?: string | null
   activities: ActivityKeyValue[]
@@ -73,6 +75,17 @@ watch(
   () => props.contacts,
   (contacts) => {
     if (draft.value.contactId == null) draft.value.contactId = contacts.find((c) => c.primary)?.id ?? null
+  },
+)
+
+// O vendedor do cliente entra sozinho; o escolhido à mão fica.
+let sellerFromClient: number | null = null
+watch(
+  () => props.clientSellerId,
+  (id) => {
+    if (draft.value.sellerId != null && draft.value.sellerId !== sellerFromClient) return
+    draft.value.sellerId = id ?? null
+    sellerFromClient = id ?? null
   },
 )
 

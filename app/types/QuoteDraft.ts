@@ -102,7 +102,13 @@ export interface PrintingSheetSetup {
 export interface PrintingSetup {
   /** Configuração de cada folha, indexada pelo `uid` dela. */
   bySheet: Record<string, PrintingSheetSetup>
-  /** Chapa escolhida pelo usuário quando a impressora aceita mais de um tipo. */
+  /**
+   * Chapa escolhida em cada impressora desta etapa, quando ela tem mais de uma. Chave = id da
+   * impressora: a chapa é DA MÁQUINA, então trocar a impressora (do produto, de uma via ou da capa)
+   * troca a pergunta, e a escolha feita em outra máquina não a responde.
+   */
+  plateIdByMachine?: Record<number, number | null>
+  /** LEGADO: uma chapa só para a etapa. Vira [plateIdByMachine] ao abrir o rascunho. */
   plateSupplyId?: number | null
   /** Impressora do produto inteiro (quando não está por folha). */
   machineId: number | null

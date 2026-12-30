@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import ClientForm from '@/components/forms/ClientForm.vue'
 import { useClients } from '@/composables/useClients'
+import { useSellers } from '@/composables/useSellers'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import type { RegisterClientRequest } from '@/types/Client'
+import type { SellerListItem } from '@/types/Seller'
 import { extractApiError } from '@/utils/apiError'
 
 definePageMeta({ middleware: 'auth' })
@@ -14,6 +16,22 @@ const toast = useToast()
 const { create } = useClients()
 const loading = ref(false)
 const error = ref<string | null>(null)
+const sellersApi = useSellers()
+const sellers = ref<SellerListItem[]>([])
+/** Sem a lista o cadastro segue: vendedor é opcional, e o atual continua escolhido. */
+async function loadSellers() {
+  const customerId = auth.activeCompanyId
+  sellers.value = []
+  if (!customerId) return
+  try {
+    const result = await sellersApi.list()
+    if (customerId === auth.activeCompanyId) sellers.value = result
+  } catch {
+    toast.error('Não foi possível carregar os vendedores.')
+  }
+}
+onMounted(loadSellers)
+watch(() => auth.activeCompanyId, loadSellers)
 
 async function handleSubmit(payload: RegisterClientRequest) {
   const customerId = auth.activeCompanyId
@@ -50,7 +68,7 @@ async function handleSubmit(payload: RegisterClientRequest) {
       Selecione uma empresa antes de cadastrar um cliente.
     </div>
     <div v-else class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7 dark:border-slate-700 dark:bg-slate-800">
-      <ClientForm :loading="loading" :server-error="error" @submit="handleSubmit" @cancel="navigateTo('/clientes')" />
+      <ClientForm :sellers="sellers" :loading="loading" :server-error="error" @submit="handleSubmit" @cancel="navigateTo('/clientes')" />
     </div>
   </div>
 </template>
