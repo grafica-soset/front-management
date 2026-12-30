@@ -146,6 +146,7 @@ const cancelEdit = () => {
         :contacts="data.contacts.value"
         :addresses="data.addresses.value"
         :sellers="data.sellers.value"
+        :client-seller-id="data.clientSellerId.value"
         :saved-seller-name="order.sellerName"
         :activities="data.activities.value"
         :machines="data.machines.value"

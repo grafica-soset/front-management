@@ -9,10 +9,11 @@ import type {
   RegisterClientRequest,
   UpdateClientRequest,
 } from '@/types/Client'
+import type { SellerListItem } from '@/types/Seller'
 import { formatPhone, formatPostalCode } from '@/utils/clientFormatting'
 import { canSubmitClientForm, hasPendingClientEditor } from '@/utils/clientPageState'
 
-const props = defineProps<{ loading?: boolean; serverError?: string | null }>()
+const props = defineProps<{ sellers?: SellerListItem[]; loading?: boolean; serverError?: string | null }>()
 const emit = defineEmits<{ submit: [payload: RegisterClientRequest]; cancel: [] }>()
 
 const dataForm = ref<{ validate: () => UpdateClientRequest | null } | null>(null)
@@ -101,7 +102,7 @@ function submitAll(validatedData?: UpdateClientRequest) {
         <h2 id="client-data-title" class="text-lg font-semibold text-slate-900 dark:text-white">Dados do cliente</h2>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Informe a identificação usada nos cadastros e documentos comerciais.</p>
       </div>
-      <ClientDataForm ref="dataForm" form-id="client-registration-data-form" :show-actions="false" @submit="submitAll" />
+      <ClientDataForm ref="dataForm" :sellers="sellers" form-id="client-registration-data-form" :show-actions="false" @submit="submitAll" />
     </section>
 
     <section class="border-t border-slate-200 pt-7 dark:border-slate-700" aria-labelledby="client-addresses-title">

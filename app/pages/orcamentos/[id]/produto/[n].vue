@@ -43,7 +43,7 @@ import {
   coverageIssues,
   inkIssues,
   isSheetPrinted,
-  platesForMachine,
+  platesInUse,
   printingSteps,
   setupFor,
   sheetsPerUnit,
@@ -173,10 +173,8 @@ const calcBlockers = computed(() => {
   // já a marca sozinha; sem nenhuma, o aviso é outro (cadastro da impressora).
   printingSteps(p).forEach((step, index) => {
     const ordinal = printingSteps(p).length > 1 ? ` (${index + 1}ª impressão)` : ''
-    const machine = catalogs.findMachine(step.printing?.machineId)
-    const chapas = platesForMachine(machine, catalogs.plates.value)
-    if (chapas.length > 1 && step.printing?.plateSupplyId == null) {
-      list.push(`Escolher a chapa da impressão${ordinal}`)
+    for (const plates of platesInUse(p, step, catalogs.findMachine, catalogs.plates.value)) {
+      if (plates.missing) list.push(`Escolher a chapa da ${plates.machine.value}${ordinal}`)
     }
   })
 

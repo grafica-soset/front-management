@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { z } from 'zod'
 import type { PersonType, UpdateClientRequest } from '@/types/Client'
+import type { SellerListItem } from '@/types/Seller'
 import { digitsOnly, formatBrazilianDocument, formatPhone } from '@/utils/clientFormatting'
 import { isValidBrazilianDocument } from '@/utils/clientValidation'
 
@@ -9,6 +10,7 @@ type ClientDataInitial = Partial<Omit<UpdateClientRequest, 'corporateName' | 'em
   corporateName?: string | null
   email?: string | null
   phone?: string | null
+  sellerName?: string | null
 }
 
 /** "isento" em qualquer caixa vira "ISENTO" — como o servidor grava. */
@@ -20,13 +22,15 @@ const registration = (value: string) => {
 
 const props = withDefaults(defineProps<{
   initial?: ClientDataInitial
+  /** Vendedores ativos da empresa. */
+  sellers?: SellerListItem[]
   loading?: boolean
   serverError?: string | null
   submitLabel?: string
   showCancel?: boolean
   showActions?: boolean
   formId?: string
-}>(), { submitLabel: 'Salvar dados', showCancel: true, showActions: true })
+}>(), { sellers: () => [], submitLabel: 'Salvar dados', showCancel: true, showActions: true })
 
 const emit = defineEmits<{ submit: [payload: UpdateClientRequest]; cancel: [] }>()
 const form = reactive({
@@ -38,8 +42,16 @@ const form = reactive({
   phone: formatPhone(props.initial?.phone),
   stateRegistration: props.initial?.stateRegistration ?? '',
   municipalRegistration: props.initial?.municipalRegistration ?? '',
+  sellerId: props.initial?.sellerId ?? null,
 })
 const errors = ref<Record<string, string>>({})
+
+/** O vendedor atual continua como opção mesmo inativo (ou com a lista ainda carregando). */
+const sellerOptions = computed(() => {
+  const id = props.initial?.sellerId
+  if (id == null || props.sellers.some((s) => s.id === id)) return props.sellers
+  return [{ id, name: props.initial?.sellerName ?? 'Vendedor atual' }, ...props.sellers]
+})
 const isLegal = computed(() => form.personType === 'LEGAL')
 
 watch(() => form.personType, (personType) => {
@@ -89,6 +101,7 @@ function validate(): UpdateClientRequest | null {
     phone: digitsOnly(form.phone) || undefined,
     stateRegistration: registration(form.stateRegistration),
     municipalRegistration: registration(form.municipalRegistration),
+    sellerId: form.sellerId,
   }
 }
 function handleSubmit() {
@@ -143,6 +156,13 @@ defineExpose({ validate })
         <label for="client-municipal-registration" class="label">Inscrição municipal</label>
         <input id="client-municipal-registration" v-model="form.municipalRegistration" type="text" maxlength="20" placeholder="Ex.: 20.418-7" class="field" :class="{ 'field-error': errors.municipalRegistration }" />
         <p v-if="errors.municipalRegistration" class="error">{{ errors.municipalRegistration }}</p>
+      </div>
+      <div class="sm:col-span-2">
+        <label for="client-seller" class="label">Vendedor responsável</label>
+        <select id="client-seller" v-model="form.sellerId" class="field">
+          <option :value="null">Sem vendedor</option>
+          <option v-for="seller in sellerOptions" :key="seller.id" :value="seller.id">{{ seller.name }}</option>
+        </select>
       </div>
       <div class="sm:col-span-2">
         <label for="client-email" class="label">E-mail</label>

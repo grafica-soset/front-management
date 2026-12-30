@@ -36,6 +36,8 @@ export interface RegisterClientRequest {
   stateRegistration?: string | null
   /** Inscrição municipal. */
   municipalRegistration?: string | null
+  /** Vendedor responsável pelo cliente. Nulo = sem vendedor. */
+  sellerId?: number | null
   addresses: ClientAddressInput[]
   contacts: ClientContactInput[]
 }
@@ -62,6 +64,9 @@ export interface Client {
   phone?: string | null
   stateRegistration?: string | null
   municipalRegistration?: string | null
+  /** Vendedor responsável pelo cliente (pode estar inativo). */
+  sellerId?: number | null
+  sellerName?: string | null
   /** Orçamentos já criados para o cliente: o próximo leva quoteCount + 1 na referência. */
   quoteCount?: number
   active: boolean
@@ -93,6 +98,7 @@ export interface ClientPageItem {
   document: string
   primaryContact?: string | null
   primaryCity?: string | null
+  sellerName?: string | null
   active: boolean
 }
 

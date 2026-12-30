@@ -32,6 +32,8 @@ export function useServiceOrderFormData() {
   const selectedClient = ref<ClientSearchItem | null>(null)
   const contacts = ref<ClientContact[]>([])
   const addresses = ref<ClientAddress[]>([])
+  /** O vendedor responsável pelo cliente recém-escolhido, se ativo. */
+  const clientSellerId = ref<number | null>(null)
 
   /** Cada cadastro falha sozinho: sem um deles a OS ainda se digita (papel e máquina aceitam texto). */
   async function loadCatalogs() {
@@ -62,12 +64,14 @@ export function useServiceOrderFormData() {
     selectedClient.value = client
     contacts.value = []
     addresses.value = []
+    clientSellerId.value = null
     if (!client) return
     try {
       const full = await clientsApi.getById(client.id)
       if (selectedClient.value?.id !== client.id) return
       contacts.value = full.contacts
       addresses.value = full.addresses
+      clientSellerId.value = sellers.value.some((s) => s.id === full.sellerId) ? (full.sellerId ?? null) : null
     } catch {
       // Sem a lista, a OS segue com o contato e o endereço principais.
     }
@@ -94,7 +98,7 @@ export function useServiceOrderFormData() {
 
   return {
     activities, machines, papers, models, sellers, catalogError,
-    selectedClient, contacts, addresses, clientSearch,
+    selectedClient, contacts, addresses, clientSellerId, clientSearch,
     loadCatalogs, selectClient, loadClient,
   }
 }

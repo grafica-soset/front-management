@@ -16,9 +16,10 @@ import { useClients } from '@/composables/useClients'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import type { ClientSearchItem, UpdateClientRequest } from '@/types/Client'
+import type { SellerListItem } from '@/types/Seller'
 import { extractApiError } from '@/utils/apiError'
 
-const props = defineProps<{ isOpen: boolean }>()
+const props = defineProps<{ isOpen: boolean; sellers?: SellerListItem[] }>()
 const emit = defineEmits<{ close: []; created: [client: ClientSearchItem] }>()
 
 const auth = useAuthStore()
@@ -71,6 +72,7 @@ async function handleSubmit(payload: UpdateClientRequest) {
     </p>
     <ClientDataForm
       :key="formKey"
+      :sellers="sellers"
       :loading="loading"
       :server-error="error"
       submit-label="Cadastrar e usar no orçamento"

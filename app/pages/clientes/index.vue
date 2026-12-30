@@ -5,6 +5,7 @@ import ClientContactForm from '@/components/forms/ClientContactForm.vue'
 import ClientDataForm from '@/components/forms/ClientDataForm.vue'
 import ClientModal from '@/components/clients/ClientModal.vue'
 import { useClients } from '@/composables/useClients'
+import { useSellers } from '@/composables/useSellers'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import type {
@@ -18,6 +19,7 @@ import type {
   ClientStatusFilter,
   UpdateClientRequest,
 } from '@/types/Client'
+import type { SellerListItem } from '@/types/Seller'
 import { extractApiError } from '@/utils/apiError'
 import { createClientListSearch } from '@/utils/clientListSearch'
 import {
@@ -34,6 +36,7 @@ const PAGE_SIZE = 20
 const auth = useAuthStore()
 const toast = useToast()
 const clients = useClients()
+const sellersApi = useSellers()
 const data = ref<ClientPage | null>(null)
 const loading = ref(false)
 const listError = ref<string | null>(null)
@@ -96,7 +99,24 @@ async function refresh(targetPage = page.value) {
   }
 }
 
-onMounted(() => refresh(0))
+const sellers = ref<SellerListItem[]>([])
+/** Sem a lista o cadastro segue: vendedor é opcional, e o atual continua escolhido. */
+async function loadSellers() {
+  const customerId = auth.activeCompanyId
+  sellers.value = []
+  if (!customerId) return
+  try {
+    const result = await sellersApi.list()
+    if (customerId === auth.activeCompanyId) sellers.value = result
+  } catch {
+    toast.error('Não foi possível carregar os vendedores.')
+  }
+}
+
+onMounted(() => {
+  refresh(0)
+  loadSellers()
+})
 const listSearch = createClientListSearch({
   search: async (term) => {
     search.value = term
@@ -134,6 +154,7 @@ watch(() => auth.activeCompanyId, (customerId) => {
   changingStatusIds.value = []
   if (!customerId) loading.value = false
   else refresh(0)
+  loadSellers()
 })
 onBeforeUnmount(() => listSearch.cancel())
 
@@ -339,7 +360,7 @@ async function deleteContact(contact: ClientContact) {
           <table class="w-full min-w-[860px] text-left text-sm text-slate-700 dark:text-slate-200">
             <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
               <tr>
-                <th scope="col" class="px-5 py-3">Nome</th><th scope="col" class="px-5 py-3">Documento</th><th scope="col" class="px-5 py-3">Contato principal</th><th scope="col" class="px-5 py-3">Cidade principal</th><th scope="col" class="px-5 py-3">Status</th><th scope="col" class="px-5 py-3 text-right">Ações</th>
+                <th scope="col" class="px-5 py-3">Nome</th><th scope="col" class="px-5 py-3">Documento</th><th scope="col" class="px-5 py-3">Contato principal</th><th scope="col" class="px-5 py-3">Cidade principal</th><th scope="col" class="px-5 py-3">Vendedor</th><th scope="col" class="px-5 py-3">Status</th><th scope="col" class="px-5 py-3 text-right">Ações</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
@@ -348,6 +369,7 @@ async function deleteContact(contact: ClientContact) {
                 <td class="px-5 py-3">{{ formatBrazilianDocument(item.document) }}</td>
                 <td class="px-5 py-3">{{ item.primaryContact || '—' }}</td>
                 <td class="px-5 py-3">{{ item.primaryCity || '—' }}</td>
+                <td class="px-5 py-3">{{ item.sellerName || '—' }}</td>
                 <td class="px-5 py-3"><span class="status-badge" :class="item.active ? 'status-active' : 'status-inactive'">{{ item.active ? 'Ativo' : 'Inativo' }}</span></td>
                <td class="px-5 py-3"><div class="flex justify-end gap-1"><button type="button" class="link-button" @click="openEdit(item)">Editar</button><button type="button" class="link-button" :class="item.active ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'" :disabled="changingStatusIds.includes(item.id)" @click="changeStatus(item)">{{ changingStatusIds.includes(item.id) ? 'Aguarde...' : item.active ? 'Inativar' : 'Reativar' }}</button></div></td>
               </tr>
@@ -372,7 +394,7 @@ async function deleteContact(contact: ClientContact) {
           <button v-for="tab in tabs" :key="tab.id" type="button" role="tab" :aria-selected="modalView === tab.id" class="whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium" :class="modalView === tab.id ? 'border-indigo-600 text-indigo-700 dark:text-indigo-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'" @click="modalView = tab.id">{{ tab.label }}</button>
         </div>
 
-        <ClientDataForm v-if="modalView === 'data'" :key="`data-${selected.id}-${selected.document}`" :initial="selected" :loading="modalLoading" :server-error="modalError" @submit="saveData" @cancel="closeModal" />
+        <ClientDataForm v-if="modalView === 'data'" :key="`data-${selected.id}-${selected.document}`" :initial="selected" :sellers="sellers" :loading="modalLoading" :server-error="modalError" @submit="saveData" @cancel="closeModal" />
 
         <div v-else-if="modalView === 'addresses'" class="space-y-4">
           <div class="flex justify-between gap-3"><p class="text-sm text-slate-500 dark:text-slate-400">O endereço principal é usado como referência na listagem.</p><button type="button" class="btn-secondary whitespace-nowrap" @click="openAddressForm()">Adicionar endereço</button></div>

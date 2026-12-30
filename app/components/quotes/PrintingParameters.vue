@@ -15,6 +15,7 @@
  */
 import { computed, watch } from 'vue'
 import { useQuoteDraftStore } from '@/stores/quoteDraft'
+import type { MachineKeyValue } from '@/types/Machine'
 import type { QuoteSheet, QuoteStep } from '@/types/QuoteDraft'
 import MachineOptionCard from '@/components/quotes/MachineOptionCard.vue'
 import CalculateButton from '@/components/quotes/CalculateButton.vue'
@@ -31,7 +32,7 @@ import {
   isSheetPrinted,
   machineForSheet,
   plateLabel,
-  platesForMachine,
+  platesInUse,
   setupFor,
   sheetLabel,
   sheetsForSheet,
@@ -256,48 +257,25 @@ const currentFormat = (sheet: QuoteSheet) => {
 }
 
 /**
- * Chapas a oferecer NESTA impressão: AS CHAPAS DA IMPRESSORA escolhida (atividade 034).
+ * A CHAPA de cada impressora offset em uso nesta etapa — do produto, de uma via ou da capa.
  *
- * A lista não é mais "toda chapa do tipo que a máquina aceita": é a que a própria impressora
- * declara no cadastro dela. A chapa é comprada para a máquina, e a de outra não entra nesta — antes
- * o orçamento oferecia matriz que a gráfica não usaria naquela impressora.
- *
- * A digital não usa matriz, então nem o campo aparece; e com uma chapa só não há o que perguntar —
- * o motor usa aquela.
+ * A chapa é comprada para a máquina: a lista é a que a própria impressora declara no cadastro. Com
+ * mais de uma, a resposta é OBRIGATÓRIA — a diferença de preço chega a três vezes (R$ 29,89 e
+ * R$ 100,80), e "pegar a mais barata" seria decidir o preço no lugar de quem sabe qual matriz vai ser
+ * gravada. Com uma só, o motor já usa aquela. Trocou a impressora, a pergunta passa a ser a da nova.
  */
-const chosenMachine = computed(() => catalogs.findMachine(printing.value.machineId))
-
-const plateOptions = computed(() => platesForMachine(chosenMachine.value, catalogs.plates.value))
-
-/**
- * Só vale perguntar quando a impressora tem mais de uma chapa — e aí a resposta é OBRIGATÓRIA: a
- * diferença de preço entre as chapas da mesma máquina chega a três vezes (R$ 29,89 e R$ 100,80 na
- * mesma Sakurai), então deixar o motor "pegar a mais barata" seria decidir o preço do trabalho no
- * lugar de quem sabe qual matriz vai ser gravada.
- */
-const asksForPlate = computed(() => plateOptions.value.length > 1)
-
-/** A chapa única da impressora — não há escolha, mas o preço dela interessa. */
-const onlyPlate = computed(() => (plateOptions.value.length === 1 ? plateOptions.value[0] : null))
-
-/** A chapa escolhida, para mostrar o preço ao lado da resposta. */
-const chosenPlate = computed(() =>
-  plateOptions.value.find((chapa) => chapa.id === printing.value.plateSupplyId) ?? null,
+const platesOfStep = computed(() =>
+  platesInUse(product.value, props.step, catalogs.findMachine, catalogs.plates.value),
 )
-
-/** Falta responder: é o que pinta o bloco de âmbar e segura o cálculo. */
-const plateMissing = computed(() => asksForPlate.value && printing.value.plateSupplyId == null)
 
 /**
  * Impressora sem chapa cadastrada: o orçamento dela sai SEM MATRIZ, e o custo fica menor do que o
  * real. É erro de cadastro, e o conserto não está nesta tela — daí a frase apontar para lá.
  */
-const machineWithoutPlates = computed(() => {
-  const machine = chosenMachine.value
-  if (!machine || machine.machineType === 'DIGITAL') return null
-  return (machine.plateSupplyIds ?? []).length === 0 ? machine : null
-})
+const hasNoPlates = (machine: MachineKeyValue) => (machine.plateSupplyIds ?? []).length === 0
 
+const onPlateChange = (machineId: number, event: Event) =>
+  store.setPlate(props.step.uid, machineId, Number((event.target as HTMLSelectElement).value) || null)
 
 /**
  * As cores são o interruptor: zero nas duas faces tira a folha desta impressão.
@@ -424,30 +402,6 @@ watch(
     if (shares && printing.value.perSheet) {
       printing.value.perSheet = false
       store.pruneInks()
-    }
-  },
-  { immediate: true },
-)
-
-// Trocar a impressora troca as chapas disponíveis: a que estava escolhida pode não ser mais dela.
-// Deixá-la ali mandaria ao motor uma escolha que ele ignora — ele cai na mais barata e avisa; melhor
-// a tela já mostrar a verdade. Só mexe com o catálogo carregado e a máquina declarando chapas, senão
-// apagaria a escolha de quem só está esperando a lista chegar.
-//
-// Com UMA chapa só, a tela responde sozinha: não há escolha a fazer, mas há um id a mandar — é ele
-// que põe o preço da matriz na conta e o nome dela no resumo.
-watch(
-  plateOptions,
-  (opcoes) => {
-    if (!catalogs.plates.value.length) return
-    if (!(chosenMachine.value?.plateSupplyIds ?? []).length) return
-    const escolhida = printing.value.plateSupplyId
-    if (opcoes.length === 1) {
-      if (escolhida !== opcoes[0]!.id) printing.value.plateSupplyId = opcoes[0]!.id
-      return
-    }
-    if (escolhida != null && !opcoes.some((chapa) => chapa.id === escolhida)) {
-      printing.value.plateSupplyId = null
     }
   },
   { immediate: true },
@@ -724,83 +678,86 @@ const toggleSeparateCovers = () => {
         A CHAPA (atividade 034). Sai da linha solta e vira bloco: é um campo de preço, não um
         detalhe — e enquanto não for respondido ele segura o cálculo, então precisa se fazer notar.
       -->
-      <div
-        v-if="asksForPlate"
-        class="mt-3 rounded-xl border p-4"
-        :class="
-          plateMissing
-            ? 'border-amber-300 bg-amber-50/60 dark:border-amber-500/40 dark:bg-amber-500/5'
-            : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/40'
-        "
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <label for="chapa-impressao" class="text-sm font-medium text-slate-900 dark:text-white">
-            Chapa desta impressão <span class="text-rose-500">*</span>
-            <span class="font-normal text-slate-500 dark:text-slate-400">— {{ chosenMachine?.value }}</span>
-          </label>
-          <span
-            v-if="chosenPlate"
-            class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
-          >
-            {{ brl(chosenPlate.unitCost ?? 0) }} por chapa
-          </span>
-        </div>
-
-        <select
-          id="chapa-impressao"
-          v-model.number="printing.plateSupplyId"
-          class="mt-2 block w-full max-w-xl rounded-lg border bg-slate-50 p-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:ring-indigo-600 dark:bg-slate-700 dark:text-white"
+      <template v-for="plates in platesOfStep" :key="plates.machine.id">
+        <div
+          v-if="plates.options.length > 1"
+          class="mt-3 rounded-xl border p-4"
           :class="
-            plateMissing
-              ? 'border-amber-400 dark:border-amber-500/60'
-              : 'border-slate-300 dark:border-slate-600'
+            plates.missing
+              ? 'border-amber-300 bg-amber-50/60 dark:border-amber-500/40 dark:bg-amber-500/5'
+              : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/40'
           "
         >
-          <option :value="null" disabled>Selecione a chapa desta impressora…</option>
-          <option v-for="chapa in plateOptions" :key="chapa.id" :value="chapa.id">
-            {{ plateLabel(chapa) }}
-          </option>
-        </select>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label :for="`chapa-${step.uid}-${plates.machine.id}`" class="text-sm font-medium text-slate-900 dark:text-white">
+              Chapa desta impressão <span class="text-rose-500">*</span>
+              <span class="font-normal text-slate-500 dark:text-slate-400">— {{ plates.machine.value }}</span>
+            </label>
+            <span
+              v-if="plates.chosen"
+              class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+            >
+              {{ brl(plates.chosen.unitCost ?? 0) }} por chapa
+            </span>
+          </div>
 
-        <p class="mt-2 text-xs" :class="plateMissing ? 'text-amber-800 dark:text-amber-200' : 'text-slate-500 dark:text-slate-400'">
-          <template v-if="plateMissing">
-            A <strong>{{ chosenMachine?.value }}</strong> tem {{ plateOptions.length }} chapas
-            cadastradas, e a diferença de preço entre elas pesa no trabalho — escolher é com você.
-          </template>
-          <template v-else>
-            Uma chapa por cor, por lado, nesta impressão. Só entram aqui as chapas
-            <strong>desta impressora</strong>.
-          </template>
-        </p>
-      </div>
+          <select
+            :id="`chapa-${step.uid}-${plates.machine.id}`"
+            :value="plates.chosen?.id ?? ''"
+            class="mt-2 block w-full max-w-xl rounded-lg border bg-slate-50 p-2.5 text-sm text-slate-900 focus:border-indigo-600 focus:ring-indigo-600 dark:bg-slate-700 dark:text-white"
+            :class="
+              plates.missing
+                ? 'border-amber-400 dark:border-amber-500/60'
+                : 'border-slate-300 dark:border-slate-600'
+            "
+            @change="onPlateChange(plates.machine.id, $event)"
+          >
+            <option value="" disabled>Selecione a chapa desta impressora…</option>
+            <option v-for="chapa in plates.options" :key="chapa.id" :value="chapa.id">
+              {{ plateLabel(chapa) }}
+            </option>
+          </select>
 
-      <div
-        v-else-if="onlyPlate"
-        class="mt-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800/40"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-sm font-medium text-slate-900 dark:text-white">
-            Chapa desta impressão
-            <span class="font-normal text-slate-500 dark:text-slate-400">— {{ chosenMachine?.value }}</span>
-          </span>
-          <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
-            {{ brl(onlyPlate.unitCost ?? 0) }} por chapa
-          </span>
+          <p class="mt-2 text-xs" :class="plates.missing ? 'text-amber-800 dark:text-amber-200' : 'text-slate-500 dark:text-slate-400'">
+            <template v-if="plates.missing">
+              A <strong>{{ plates.machine.value }}</strong> tem {{ plates.options.length }} chapas
+              cadastradas, e a diferença de preço entre elas pesa no trabalho — escolher é com você.
+            </template>
+            <template v-else>
+              Uma chapa por cor, por lado, nesta impressão. Só entram aqui as chapas
+              <strong>desta impressora</strong>.
+            </template>
+          </p>
         </div>
-        <p class="mt-1.5 text-sm text-slate-700 dark:text-slate-200">{{ onlyPlate.value }}</p>
-        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Única chapa cadastrada nesta impressora — já vai selecionada. Uma por cor, por lado.
-        </p>
-      </div>
 
-      <p
-        v-else-if="machineWithoutPlates"
-        class="mt-3 rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200"
-      >
-        A <strong>{{ machineWithoutPlates.value }}</strong> não tem chapa cadastrada: o orçamento sai
-        <strong>sem a matriz</strong>, e o custo fica menor do que o real. Selecione as chapas dela no
-        cadastro da impressora.
-      </p>
+        <div
+          v-else-if="plates.chosen"
+          class="mt-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800/40"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-sm font-medium text-slate-900 dark:text-white">
+              Chapa desta impressão
+              <span class="font-normal text-slate-500 dark:text-slate-400">— {{ plates.machine.value }}</span>
+            </span>
+            <span class="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+              {{ brl(plates.chosen.unitCost ?? 0) }} por chapa
+            </span>
+          </div>
+          <p class="mt-1.5 text-sm text-slate-700 dark:text-slate-200">{{ plates.chosen.value }}</p>
+          <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Única chapa cadastrada nesta impressora — já vai selecionada. Uma por cor, por lado.
+          </p>
+        </div>
+
+        <p
+          v-else-if="hasNoPlates(plates.machine)"
+          class="mt-3 rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          A <strong>{{ plates.machine.value }}</strong> não tem chapa cadastrada: o orçamento sai
+          <strong>sem a matriz</strong>, e o custo fica menor do que o real. Selecione as chapas dela no
+          cadastro da impressora.
+        </p>
+      </template>
 
       <div v-if="!printing.perSheet" class="mt-3 space-y-2">
         <p v-if="printedBody.length === 0" class="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:bg-slate-700/50 dark:text-slate-300">
