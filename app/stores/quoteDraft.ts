@@ -951,6 +951,8 @@ export const useQuoteDraftStore = defineStore('quoteDraft', {
             dieCount: step.parameters.dieCount ?? 0,
             channelLengthMm: step.parameters.channelLengthMm ?? null,
             customerOwnsDie: step.parameters.customerOwnsDie ?? false,
+            // O valor da faca só vale quando ela não é do cliente.
+            dieCost: step.parameters.customerOwnsDie ? null : (step.parameters.dieCost ?? null),
             // Corte e vinco (atividade 051): complexidade das bocas e "ignorar a pinça".
             dieComplexity: step.parameters.dieComplexity ?? 'SIMPLE',
             ignoreGrip: step.parameters.ignoreGrip ?? false,

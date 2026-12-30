@@ -189,6 +189,15 @@ const calcBlockers = computed(() => {
   )
   if (semBocas) list.push('Informar a quantidade de bocas (facas) do corte e vinco')
 
+  // Faca comprada para o trabalho: o valor entra no orçamento, então tem de ser respondido (0 vale).
+  const semValorDaFaca = p.steps.some(
+    (s) =>
+      catalogs.paramKindOf(catalogs.findActivity(s.activityId)) === 'DIE_CUTTING' &&
+      !s.parameters.customerOwnsDie &&
+      s.parameters.dieCost == null,
+  )
+  if (semValorDaFaca) list.push('Informar o valor da faca do corte e vinco')
+
   // Dobra (atividade 048): sem dobras não há bolsa nem tempo de dobradeira.
   const semDobras = p.steps.some(
     (s) =>

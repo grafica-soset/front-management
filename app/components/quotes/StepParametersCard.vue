@@ -132,6 +132,12 @@ const resetChannel = () => {
   props.step.parameters.channelLengthMm = null
 }
 
+/** Valor da faca: em branco é "não respondido" (nulo), diferente de zero. */
+const setDieCost = (event: Event) => {
+  const value = (event.target as HTMLInputElement).valueAsNumber
+  props.step.parameters.dieCost = Number.isFinite(value) && value >= 0 ? value : null
+}
+
 /** Os insumos que a etapa consumiu no último cálculo (faca e canaleta). */
 const supplyUsages = computed(() =>
   calculated.value?.supplyUsages?.length
@@ -331,8 +337,8 @@ const inputClass =
             :class="inputClass"
           />
           <p class="mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">
-            Facas consumidas do estoque. Menos bocas que aplicações da folha = a mesma folha passa mais
-            vezes (9 aplicações com 3 bocas = 3 passadas): mais rodagem, menos faca, canaleta e setup.
+            Menos bocas que aplicações da folha = a mesma folha passa mais
+            vezes (9 aplicações com 3 bocas = 3 passadas): mais rodagem, menos canaleta e setup.
           </p>
         </div>
         <div>
@@ -388,6 +394,24 @@ const inputClass =
           </template>
           <template v-else>A faca é comprada para o trabalho e cobrada no orçamento.</template>
         </p>
+        <div v-if="!params.customerOwnsDie" class="mt-3">
+          <label :for="`valor-faca-${step.uid}`" class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
+            Valor da faca (R$) <span class="text-rose-500">*</span>
+          </label>
+          <input
+            :id="`valor-faca-${step.uid}`"
+            :value="params.dieCost ?? ''"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="0,00"
+            :class="inputClass"
+            @input="setDieCost"
+          />
+          <p class="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
+            Valor total da faca, com todas as bocas. Entra uma vez no custo do produto.
+          </p>
+        </div>
       </div>
 
       <!-- Pinça da máquina de corte e vinco: a faca pode ir até a borda (atividade 051) -->
@@ -440,8 +464,10 @@ const inputClass =
             </tr>
           </tbody>
         </table>
+        <p v-if="!params.customerOwnsDie" class="px-4 py-2 text-xs text-slate-500 dark:text-slate-400">
+          O valor da faca é o mesmo em todas as linhas. Se o preço dela muda com as bocas, ajuste o valor.
+        </p>
       </div>
-
 
       <div
         v-if="calculated"

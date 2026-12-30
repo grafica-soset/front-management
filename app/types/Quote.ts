@@ -94,6 +94,8 @@ export interface QuoteStepRequest {
     channelLengthMm?: number | null
     /** Corte e vinco (atividade 046): faca do cliente — cobra a taxa de manutenção no lugar da faca. */
     customerOwnsDie?: boolean
+    /** Corte e vinco: valor (R$) da faca inteira, quando ela não é do cliente. */
+    dieCost?: number | null
     /** Corte e vinco (atividade 051): complexidade das bocas — setup de faca simples ou complexo, por boca. */
     dieComplexity?: DieComplexity
     /** Corte e vinco (atividade 051): ignorar a pinça da máquina na escolha do formato. */
