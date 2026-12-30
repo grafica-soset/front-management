@@ -169,6 +169,8 @@ export interface StepParameters {
   channelLengthMm?: number | null
   /** A faca é do cliente: não cobra a faca, cobra a taxa de manutenção da empresa. Bocas continuam. */
   customerOwnsDie?: boolean
+  /** Valor (R$) da faca comprada para o trabalho — a faca inteira, não por boca. Só sem a do cliente. */
+  dieCost?: number | null
   /** Complexidade das bocas (atividade 051): o setup de faca é por boca, simples ou complexo. */
   dieComplexity?: DieComplexity
   /** Ignorar a pinça da máquina de corte e vinco na escolha do formato (atividade 051). */
